@@ -3,7 +3,7 @@ name: Build Status Bar Height module
 on:
   push:
   workflow_dispatch:
-
+  
 jobs:
   build:
     runs-on: ubuntu-latest
