@@ -1,0 +1,450 @@
+name: Build Status Bar Height module
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Generate project files
+        run: |
+          set -e
+          mkdir -p "$(dirname 'settings.gradle.kts')"
+          cat > 'settings.gradle.kts' <<'EOF_SBH'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "sbheight"
+          include(":app", ":xposed-stub")
+          EOF_SBH
+          mkdir -p "$(dirname 'build.gradle.kts')"
+          cat > 'build.gradle.kts' <<'EOF_SBH'
+          plugins {
+              id("com.android.application") version "8.5.2" apply false
+          }
+          EOF_SBH
+          mkdir -p "$(dirname 'gradle.properties')"
+          cat > 'gradle.properties' <<'EOF_SBH'
+          org.gradle.jvmargs=-Xmx2g
+          android.nonTransitiveRClass=true
+          EOF_SBH
+          mkdir -p "$(dirname 'xposed-stub/build.gradle.kts')"
+          cat > 'xposed-stub/build.gradle.kts' <<'EOF_SBH'
+          plugins {
+              `java-library`
+          }
+
+          java {
+              sourceCompatibility = JavaVersion.VERSION_17
+              targetCompatibility = JavaVersion.VERSION_17
+          }
+          EOF_SBH
+          mkdir -p "$(dirname 'app/build.gradle.kts')"
+          cat > 'app/build.gradle.kts' <<'EOF_SBH'
+          plugins {
+              id("com.android.application")
+          }
+
+          android {
+              namespace = "com.example.sbheight"
+              compileSdk = 34
+
+              defaultConfig {
+                  applicationId = "com.example.sbheight"
+                  minSdk = 26
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          }
+
+          dependencies {
+              compileOnly(project(":xposed-stub"))
+          }
+          EOF_SBH
+          mkdir -p "$(dirname 'xposed-stub/src/main/java/de/robv/android/xposed/XposedBridge.java')"
+          cat > 'xposed-stub/src/main/java/de/robv/android/xposed/XposedBridge.java' <<'EOF_SBH'
+          package de.robv.android.xposed;
+
+          public final class XposedBridge {
+              private XposedBridge() {}
+              public static void log(String text) {}
+              public static void log(Throwable t) {}
+          }
+          EOF_SBH
+          mkdir -p "$(dirname 'xposed-stub/src/main/java/de/robv/android/xposed/XC_MethodHook.java')"
+          cat > 'xposed-stub/src/main/java/de/robv/android/xposed/XC_MethodHook.java' <<'EOF_SBH'
+          package de.robv.android.xposed;
+
+          import java.lang.reflect.Member;
+
+          public abstract class XC_MethodHook {
+              public XC_MethodHook() {}
+
+              protected void beforeHookedMethod(MethodHookParam param) throws Throwable {}
+
+              protected void afterHookedMethod(MethodHookParam param) throws Throwable {}
+
+              public static final class MethodHookParam {
+                  public Member method;
+                  public Object thisObject;
+                  public Object[] args;
+
+                  public Object getResult() { return null; }
+                  public void setResult(Object result) {}
+              }
+
+              public class Unhook {}
+          }
+          EOF_SBH
+          mkdir -p "$(dirname 'xposed-stub/src/main/java/de/robv/android/xposed/XposedHelpers.java')"
+          cat > 'xposed-stub/src/main/java/de/robv/android/xposed/XposedHelpers.java' <<'EOF_SBH'
+          package de.robv.android.xposed;
+
+          public final class XposedHelpers {
+              private XposedHelpers() {}
+
+              public static XC_MethodHook.Unhook findAndHookMethod(Class<?> clazz, String methodName, Object... parameterTypesAndCallback) {
+                  return null;
+              }
+          }
+          EOF_SBH
+          mkdir -p "$(dirname 'xposed-stub/src/main/java/de/robv/android/xposed/XSharedPreferences.java')"
+          cat > 'xposed-stub/src/main/java/de/robv/android/xposed/XSharedPreferences.java' <<'EOF_SBH'
+          package de.robv.android.xposed;
+
+          public class XSharedPreferences {
+              public XSharedPreferences(String packageName, String prefFileName) {}
+              public void reload() {}
+              public java.io.File getFile() { return null; }
+              public boolean getBoolean(String key, boolean defValue) { return defValue; }
+              public int getInt(String key, int defValue) { return defValue; }
+          }
+          EOF_SBH
+          mkdir -p "$(dirname 'xposed-stub/src/main/java/de/robv/android/xposed/IXposedHookLoadPackage.java')"
+          cat > 'xposed-stub/src/main/java/de/robv/android/xposed/IXposedHookLoadPackage.java' <<'EOF_SBH'
+          package de.robv.android.xposed;
+
+          import de.robv.android.xposed.callbacks.XC_LoadPackage;
+
+          public interface IXposedHookLoadPackage {
+              void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) throws Throwable;
+          }
+          EOF_SBH
+          mkdir -p "$(dirname 'xposed-stub/src/main/java/de/robv/android/xposed/callbacks/XC_LoadPackage.java')"
+          cat > 'xposed-stub/src/main/java/de/robv/android/xposed/callbacks/XC_LoadPackage.java' <<'EOF_SBH'
+          package de.robv.android.xposed.callbacks;
+
+          public abstract class XC_LoadPackage {
+              public static final class LoadPackageParam {
+                  public String packageName;
+                  public String processName;
+                  public ClassLoader classLoader;
+                  public boolean isFirstApplication;
+              }
+          }
+          EOF_SBH
+          mkdir -p "$(dirname 'app/src/main/assets/xposed_init')"
+          cat > 'app/src/main/assets/xposed_init' <<'EOF_SBH'
+          com.example.sbheight.Hook
+          EOF_SBH
+          mkdir -p "$(dirname 'app/src/main/res/values/arrays.xml')"
+          cat > 'app/src/main/res/values/arrays.xml' <<'EOF_SBH'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string-array name="scope">
+                  <item>android</item>
+                  <item>com.android.systemui</item>
+              </string-array>
+          </resources>
+          EOF_SBH
+          mkdir -p "$(dirname 'app/src/main/AndroidManifest.xml')"
+          cat > 'app/src/main/AndroidManifest.xml' <<'EOF_SBH'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <application
+                  android:allowBackup="false"
+                  android:label="Status Bar Height">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+                  <meta-data android:name="xposedmodule" android:value="true" />
+                  <meta-data android:name="xposeddescription" android:value="Adjust the status bar height" />
+                  <meta-data android:name="xposedminversion" android:value="93" />
+                  <meta-data android:name="xposedsharedprefs" android:value="true" />
+                  <meta-data android:name="xposedscope" android:resource="@array/scope" />
+              </application>
+          </manifest>
+          EOF_SBH
+          mkdir -p "$(dirname 'app/src/main/java/com/example/sbheight/Hook.java')"
+          cat > 'app/src/main/java/com/example/sbheight/Hook.java' <<'EOF_SBH'
+          package com.example.sbheight;
+
+          import android.content.res.Resources;
+          import android.os.SystemClock;
+
+          import java.util.Arrays;
+          import java.util.HashSet;
+          import java.util.Set;
+          import java.util.concurrent.ConcurrentHashMap;
+
+          import de.robv.android.xposed.IXposedHookLoadPackage;
+          import de.robv.android.xposed.XC_MethodHook;
+          import de.robv.android.xposed.XSharedPreferences;
+          import de.robv.android.xposed.XposedBridge;
+          import de.robv.android.xposed.XposedHelpers;
+          import de.robv.android.xposed.callbacks.XC_LoadPackage;
+
+          public class Hook implements IXposedHookLoadPackage {
+              private static final String MODULE_PKG = "com.example.sbheight";
+              private static final String QS_OFFSET = "quick_qs_offset_height";
+              private static final Set<String> HEIGHT_NAMES = new HashSet<>(Arrays.asList(
+                      "status_bar_height",
+                      "status_bar_height_default",
+                      "status_bar_height_portrait",
+                      "status_bar_height_landscape"));
+
+              // resource id -> matched entry name ("" = not one of ours)
+              private static final ConcurrentHashMap<Integer, String> CACHE = new ConcurrentHashMap<>();
+              private static XSharedPreferences prefs;
+              private static volatile boolean installed = false;
+              private static volatile long lastReload = -10000L;
+              private static volatile int heightDp = 0;
+              private static volatile boolean loggedPrefs = false;
+              private static volatile int applied = 0;
+              private static volatile int logged = 0;
+
+              @Override
+              public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
+                  if (!"android".equals(lpparam.packageName)
+                          && !"com.android.systemui".equals(lpparam.packageName)) {
+                      return;
+                  }
+                  if (installed) return;
+                  installed = true;
+
+                  prefs = new XSharedPreferences(MODULE_PKG, "settings");
+
+                  XC_MethodHook hook = new XC_MethodHook() {
+                      @Override
+                      protected void afterHookedMethod(MethodHookParam param) {
+                          try {
+                              Resources res = (Resources) param.thisObject;
+                              int id = (Integer) param.args[0];
+
+                              String name = CACHE.get(id);
+                              if (name == null) {
+                                  name = lookup(res, id);
+                                  CACHE.put(id, name);
+                              }
+                              if (name.isEmpty()) return;
+
+                              int dp = currentDp();
+                              if (dp <= 0) return;
+
+                              float px = dp * res.getDisplayMetrics().density;
+                              float origPx = ((Number) param.getResult()).floatValue();
+
+                              // only ever grow the quick settings top offset
+                              if (QS_OFFSET.equals(name) && px <= origPx) return;
+
+                              if (applied < 10) {
+                                  applied++;
+                                  XposedBridge.log("[SBHeight] applied " + name + " orig=" + origPx + " new=" + px);
+                              }
+
+                              if ("getDimension".equals(param.method.getName())) {
+                                  param.setResult(px);
+                              } else {
+                                  param.setResult(Math.round(px));
+                              }
+                          } catch (Throwable t) {
+                              XposedBridge.log("[SBHeight] " + t);
+                          }
+                      }
+                  };
+
+                  try {
+                      for (String m : new String[]{"getDimension", "getDimensionPixelSize", "getDimensionPixelOffset"}) {
+                          XposedHelpers.findAndHookMethod(Resources.class, m, int.class, hook);
+                      }
+                      XposedBridge.log("[SBHeight] hooked in " + lpparam.packageName);
+                  } catch (Throwable t) {
+                      XposedBridge.log("[SBHeight] hook failed: " + t);
+                  }
+              }
+
+              private static String lookup(Resources res, int id) {
+                  try {
+                      if (!"dimen".equals(res.getResourceTypeName(id))) return "";
+                      String pkg = res.getResourcePackageName(id);
+                      String entry = res.getResourceEntryName(id);
+                      String low = entry.toLowerCase();
+                      if (logged < 80 && (low.contains("status_bar") || low.contains("statusbar") || low.contains("qs_offset"))) {
+                          logged++;
+                          XposedBridge.log("[SBHeight] seen dimen " + pkg + ":" + entry);
+                      }
+                      if (!"android".equals(pkg) && !"com.android.systemui".equals(pkg)) return "";
+                      if (HEIGHT_NAMES.contains(entry) || QS_OFFSET.equals(entry)) return entry;
+                  } catch (Throwable ignored) {
+                  }
+                  return "";
+              }
+
+              private static int currentDp() {
+                  long now = SystemClock.elapsedRealtime();
+                  if (now - lastReload > 3000) {
+                      lastReload = now;
+                      try {
+                          prefs.reload();
+                          int d = prefs.getBoolean("enabled", false) ? prefs.getInt("height_dp", 0) : 0;
+                          if (d != heightDp || !loggedPrefs) {
+                              loggedPrefs = true;
+                              java.io.File f = prefs.getFile();
+                              XposedBridge.log("[SBHeight] prefs file=" + f + " canRead=" + (f != null && f.canRead()) + " dp=" + d);
+                          }
+                          heightDp = d;
+                      } catch (Throwable t) {
+                          XposedBridge.log("[SBHeight] prefs: " + t);
+                      }
+                  }
+                  return heightDp;
+              }
+          }
+          EOF_SBH
+          mkdir -p "$(dirname 'app/src/main/java/com/example/sbheight/MainActivity.java')"
+          cat > 'app/src/main/java/com/example/sbheight/MainActivity.java' <<'EOF_SBH'
+          package com.example.sbheight;
+
+          import android.app.Activity;
+          import android.content.SharedPreferences;
+          import android.os.Bundle;
+          import android.widget.Button;
+          import android.widget.LinearLayout;
+          import android.widget.SeekBar;
+          import android.widget.Switch;
+          import android.widget.TextView;
+          import android.widget.Toast;
+
+          public class MainActivity extends Activity {
+              private static final int MIN_DP = 16;
+              private static final int MAX_DP = 80;
+
+              @SuppressWarnings({"deprecation", "WorldReadableFiles"})
+              private SharedPreferences openPrefs() {
+                  try {
+                      return getSharedPreferences("settings", MODE_WORLD_READABLE);
+                  } catch (SecurityException e) {
+                      Toast.makeText(this,
+                              "Enable the module in LSPosed/Vector first, then reopen this app.",
+                              Toast.LENGTH_LONG).show();
+                      return getSharedPreferences("settings", MODE_PRIVATE);
+                  }
+              }
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  final SharedPreferences sp = openPrefs();
+
+                  int pad = (int) (24 * getResources().getDisplayMetrics().density);
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setPadding(pad, pad * 2, pad, pad);
+
+                  final Switch sw = new Switch(this);
+                  sw.setText("Enable custom height");
+                  sw.setChecked(sp.getBoolean("enabled", false));
+
+                  final TextView label = new TextView(this);
+                  label.setTextSize(18);
+                  label.setPadding(0, pad, 0, 0);
+
+                  final SeekBar bar = new SeekBar(this);
+                  bar.setMax(MAX_DP - MIN_DP);
+                  int cur = Math.max(MIN_DP, Math.min(MAX_DP, sp.getInt("height_dp", 32)));
+                  bar.setProgress(cur - MIN_DP);
+                  label.setText("Height: " + cur + " dp");
+                  bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                      @Override
+                      public void onProgressChanged(SeekBar s, int progress, boolean fromUser) {
+                          label.setText("Height: " + (progress + MIN_DP) + " dp");
+                      }
+
+                      @Override
+                      public void onStartTrackingTouch(SeekBar s) {}
+
+                      @Override
+                      public void onStopTrackingTouch(SeekBar s) {}
+                  });
+
+                  Button save = new Button(this);
+                  save.setText("Save");
+                  save.setOnClickListener(v -> {
+                      sp.edit()
+                              .putBoolean("enabled", sw.isChecked())
+                              .putInt("height_dp", bar.getProgress() + MIN_DP)
+                              .apply();
+                      Toast.makeText(this, "Saved. Reboot to apply.", Toast.LENGTH_LONG).show();
+                  });
+
+                  TextView hint = new TextView(this);
+                  hint.setPadding(0, pad, 0, 0);
+                  hint.setText("Stock status bar height is usually around 24-32 dp. "
+                          + "Changes apply after a reboot.");
+
+                  root.addView(sw);
+                  root.addView(label);
+                  root.addView(bar);
+                  root.addView(save);
+                  root.addView(hint);
+                  setContentView(root);
+              }
+          }
+          EOF_SBH
+
+      - name: Build APK
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbheight-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
